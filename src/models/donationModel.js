@@ -1,28 +1,19 @@
 const pool = require('../config/db')
 const redis = require('../config/redis')
 
-const CACHE_TTL = 60 // seconds
+const CACHE_TTL = 60
 
-// ── Get All Donations (with filters, pagination, stats) ──
 const getAllDonations = async (filters = {}) => {
   const {
-    search = '',
-    status = 'all',
-    method = 'all',
-    donor_type = 'all',
-    category = 'all',
-    donation_type = 'all',
-    date_from = '',
-    date_to = '',
-    page = 1,
-    limit = 20
+    search = '', status = 'all', method = 'all',
+    donor_type = 'all', category = 'all', donation_type = 'all',
+    date_from = '', date_to = '', page = 1, limit = 20
   } = filters
 
   const pageNum = Math.max(1, parseInt(page))
   const limitNum = Math.min(100, Math.max(1, parseInt(limit)))
   const offset = (pageNum - 1) * limitNum
 
-  // ── Redis Cache ──
   const cacheKey = `donations:${JSON.stringify(filters)}`
   try {
     const cached = await redis.get(cacheKey)
@@ -31,120 +22,46 @@ const getAllDonations = async (filters = {}) => {
     console.warn('Redis get error (non-fatal):', err.message)
   }
 
-  // ── Build WHERE ──
   const conditions = []
   const values = []
   let idx = 1
 
   if (search.trim()) {
-    conditions.push(`(
-      d.name ILIKE $${idx} OR
-      d.email ILIKE $${idx} OR
-      d.phone ILIKE $${idx} OR
-      d.pan_number ILIKE $${idx} OR
-      don.donor_phone ILIKE $${idx} OR
-      don.pan_number ILIKE $${idx}
-    )`)
-    values.push(`%${search.trim()}%`)
-    idx++
+    conditions.push(`(d.name ILIKE $${idx} OR d.email ILIKE $${idx} OR d.phone ILIKE $${idx} OR d.pan_number ILIKE $${idx} OR don.donor_phone ILIKE $${idx} OR don.pan_number ILIKE $${idx})`)
+    values.push(`%${search.trim()}%`); idx++
   }
-
-  if (status !== 'all') {
-    conditions.push(`don.status = $${idx}`)
-    values.push(status); idx++
-  }
-
-  if (method !== 'all') {
-    conditions.push(`don.payment_method = $${idx}`)
-    values.push(method); idx++
-  }
-
-  if (donor_type !== 'all') {
-    conditions.push(`(don.donor_type = $${idx} OR d.donor_type = $${idx})`)
-    values.push(donor_type); idx++
-  }
-
-  if (category !== 'all') {
-    conditions.push(`(don.donor_category = $${idx} OR d.donor_category = $${idx})`)
-    values.push(category); idx++
-  }
-
-  if (donation_type !== 'all') {
-    conditions.push(`don.donation_type = $${idx}`)
-    values.push(donation_type); idx++
-  }
-
-  if (date_from) {
-    conditions.push(`don.donated_at >= $${idx}::date`)
-    values.push(date_from); idx++
-  }
-
-  if (date_to) {
-    conditions.push(`don.donated_at <= ($${idx}::date + interval '1 day')`)
-    values.push(date_to); idx++
-  }
+  if (status !== 'all')        { conditions.push(`don.status = $${idx}`);                                          values.push(status);        idx++ }
+  if (method !== 'all')        { conditions.push(`don.payment_method = $${idx}`);                                  values.push(method);        idx++ }
+  if (donor_type !== 'all')    { conditions.push(`(don.donor_type = $${idx} OR d.donor_type = $${idx})`);          values.push(donor_type);    idx++ }
+  if (category !== 'all')      { conditions.push(`(don.donor_category = $${idx} OR d.donor_category = $${idx})`); values.push(category);      idx++ }
+  if (donation_type !== 'all') { conditions.push(`don.donation_type = $${idx}`);                                   values.push(donation_type); idx++ }
+  if (date_from)               { conditions.push(`don.donated_at >= $${idx}::date`);                               values.push(date_from);     idx++ }
+  if (date_to)                 { conditions.push(`don.donated_at <= ($${idx}::date + interval '1 day')`);          values.push(date_to);       idx++ }
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
-  // ── KEY FIX: COALESCE merges donation-level fields with donor profile fields ──
-  // donations table columns take priority; donor profile fills in when empty
   const dataQuery = `
     SELECT
-      don.id,
-      don.donor_id,
-      don.amount,
-      don.payment_method,
-      don.status,
-      don.donated_at,
-      don.razorpay_order_id,
-      don.razorpay_payment_id,
-      don.receipt_url,
-      don.notes,
-      don.campaign_id,
-
-      -- Donor name & email always from donors table (not stored on donation)
-      d.name                                          AS donor_name,
-      d.email                                         AS donor_email,
-
-      -- Phone: prefer donation-level, fall back to donor profile
-      COALESCE(NULLIF(don.donor_phone, ''), d.phone)  AS donor_phone,
-
-      -- PAN: prefer donation-level, fall back to donor profile
-      COALESCE(NULLIF(don.pan_number, ''), d.pan_number) AS pan_number,
-
-      -- DOB: prefer donation-level, fall back to donor profile
-      COALESCE(don.dob, d.date_of_birth)              AS dob,
-
-      -- Gender: only on donors table
-      d.gender,
-
-      -- Passport: only on donors table
-      d.passport_number,
-
-      -- Donor type & category: prefer donation-level, fall back to donor profile
-      COALESCE(NULLIF(don.donor_type, ''), d.donor_type)         AS donor_type,
-      COALESCE(NULLIF(don.donor_category, ''), d.donor_category) AS donor_category,
-
-      -- Donation type: only on donations table
+      don.id, don.donor_id, don.amount, don.payment_method, don.status,
+      don.donated_at, don.razorpay_order_id, don.razorpay_payment_id,
+      don.receipt_url, don.notes, don.campaign_id,
+      d.name                                                               AS donor_name,
+      d.email                                                              AS donor_email,
+      COALESCE(NULLIF(don.donor_phone, ''), d.phone)                       AS donor_phone,
+      COALESCE(NULLIF(don.pan_number, ''), d.pan_number)                   AS pan_number,
+      COALESCE(don.dob, d.date_of_birth)                                   AS dob,
+      COALESCE(NULLIF(don.passport_number, ''), d.passport_number)         AS passport_number,
+      COALESCE(NULLIF(don.donor_type, ''), d.donor_type)                   AS donor_type,
+      COALESCE(NULLIF(don.donor_category, ''), d.donor_category)           AS donor_category,
       don.donation_type,
-
-      -- Company: prefer donation-level, fall back to donor profile
-      COALESCE(NULLIF(don.company_name, ''), d.company_name)     AS company_name,
-      COALESCE(NULLIF(don.gst_number, ''), d.gst_number)         AS gst_number,
-
-      -- Address: prefer donation-level, fall back to donor profile
-      COALESCE(NULLIF(don.address_line1, ''), d.address_line1)   AS address_line1,
-      COALESCE(NULLIF(don.city, ''), d.city)                     AS city,
-      COALESCE(NULLIF(don.state, ''), d.state)                   AS state,
-      COALESCE(NULLIF(don.country, ''), d.country)               AS country,
-      COALESCE(NULLIF(don.pincode, ''), d.pincode)               AS pincode,
-
-      -- Extra donor profile info
-      d.is_company,
-      d.total_donated,
-      d.is_active,
-      d.created_at  AS donor_created_at
-
+      COALESCE(NULLIF(don.company_name, ''), d.company_name)               AS company_name,
+      COALESCE(NULLIF(don.gst_number, ''), d.gst_number)                   AS gst_number,
+      COALESCE(NULLIF(don.address_line1, ''), d.address_line1)             AS address_line1,
+      COALESCE(NULLIF(don.city, ''), d.city)                               AS city,
+      COALESCE(NULLIF(don.state, ''), d.state)                             AS state,
+      COALESCE(NULLIF(don.country, ''), d.country)                         AS country,
+      COALESCE(NULLIF(don.pincode, ''), d.pincode)                         AS pincode,
+      d.is_company, d.total_donated, d.is_active, d.created_at            AS donor_created_at
     FROM donations don
     LEFT JOIN donors d ON don.donor_id = d.id
     ${whereClause}
@@ -152,23 +69,18 @@ const getAllDonations = async (filters = {}) => {
     LIMIT $${idx} OFFSET $${idx + 1}
   `
 
-  const countQuery = `
-    SELECT COUNT(*) AS total
-    FROM donations don
-    LEFT JOIN donors d ON don.donor_id = d.id
-    ${whereClause}
-  `
+  const countQuery = `SELECT COUNT(*) AS total FROM donations don LEFT JOIN donors d ON don.donor_id = d.id ${whereClause}`
 
   const statsQuery = `
     SELECT
-      COUNT(*)                                                          AS total_donations,
-      COUNT(*) FILTER (WHERE status = 'completed')                     AS completed,
-      COUNT(*) FILTER (WHERE status = 'pending')                       AS pending,
-      COUNT(*) FILTER (WHERE status = 'failed')                        AS failed,
-      COALESCE(SUM(amount) FILTER (WHERE status = 'completed'), 0)     AS total_amount,
+      COUNT(*)                                                               AS total_donations,
+      COUNT(*) FILTER (WHERE status = 'completed')                          AS completed,
+      COUNT(*) FILTER (WHERE status = 'pending')                            AS pending,
+      COUNT(*) FILTER (WHERE status = 'failed')                             AS failed,
+      COALESCE(SUM(amount) FILTER (WHERE status = 'completed'), 0)          AS total_amount,
       COALESCE(SUM(amount) FILTER (WHERE donation_type = 'monthly'  AND status = 'completed'), 0) AS monthly_amount,
       COALESCE(SUM(amount) FILTER (WHERE donation_type = 'one-time' AND status = 'completed'), 0) AS onetime_amount,
-      COUNT(DISTINCT donor_id)                                          AS unique_donors
+      COUNT(DISTINCT donor_id)                                               AS unique_donors
     FROM donations
   `
 
@@ -183,14 +95,7 @@ const getAllDonations = async (filters = {}) => {
 
   const response = {
     donations: dataResult.rows,
-    pagination: {
-      total,
-      page: pageNum,
-      limit: limitNum,
-      total_pages: Math.ceil(total / limitNum),
-      has_next: pageNum < Math.ceil(total / limitNum),
-      has_prev: pageNum > 1
-    },
+    pagination: { total, page: pageNum, limit: limitNum, total_pages: Math.ceil(total / limitNum), has_next: pageNum < Math.ceil(total / limitNum), has_prev: pageNum > 1 },
     stats: {
       total_donations: parseInt(stats.total_donations),
       completed:       parseInt(stats.completed),
@@ -203,7 +108,6 @@ const getAllDonations = async (filters = {}) => {
     }
   }
 
-  // ── Cache ──
   try {
     await redis.set(cacheKey, JSON.stringify(response), { EX: CACHE_TTL })
   } catch (err) {
@@ -213,29 +117,45 @@ const getAllDonations = async (filters = {}) => {
   return response
 }
 
-// ── Get Donations By Donor ──
 const getDonationsByDonor = async (donor_id) => {
-  const result = await pool.query(
-    'SELECT * FROM donations WHERE donor_id = $1 ORDER BY donated_at DESC',
-    [donor_id]
-  )
+  const result = await pool.query('SELECT * FROM donations WHERE donor_id = $1 ORDER BY donated_at DESC', [donor_id])
   return result.rows
 }
 
-// ── Create Donation ──
-const createDonation = async (donor_id, amount, payment_method, campaign_id, notes) => {
+const createDonation = async (donor_id, amount, payment_method, campaign_id, notes, donorDetails = {}) => {
+  const {
+    donor_phone = null, pan_number = null, passport_number = null,
+    dob = null, donor_type = null, donor_category = null,
+    company_name = null, gst_number = null, address_line1 = null,
+    city = null, state = null, country = null, pincode = null,
+    donation_type = 'one-time'
+  } = donorDetails
+
   const result = await pool.query(
-    `INSERT INTO donations (donor_id, amount, payment_method, campaign_id, notes)
-     VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-    [donor_id, amount, payment_method, campaign_id, notes]
+    `INSERT INTO donations (
+      donor_id, amount, payment_method, campaign_id, notes,
+      donor_phone, pan_number, passport_number, dob,
+      donor_type, donor_category, donation_type,
+      company_name, gst_number,
+      address_line1, city, state, country, pincode
+    ) VALUES (
+      $1,$2,$3,$4,$5,
+      $6,$7,$8,$9,
+      $10,$11,$12,
+      $13,$14,
+      $15,$16,$17,$18,$19
+    ) RETURNING *`,
+    [
+      donor_id, amount, payment_method, campaign_id, notes,
+      donor_phone, pan_number, passport_number, dob,
+      donor_type, donor_category, donation_type,
+      company_name, gst_number,
+      address_line1, city, state, country, pincode
+    ]
   )
 
-  await pool.query(
-    'UPDATE donors SET total_donated = total_donated + $1 WHERE id = $2',
-    [amount, donor_id]
-  )
+  await pool.query('UPDATE donors SET total_donated = total_donated + $1 WHERE id = $2', [amount, donor_id])
 
-  // Invalidate cache
   try {
     const keys = await redis.keys('donations:*')
     if (keys.length > 0) await redis.del(keys)
@@ -246,7 +166,6 @@ const createDonation = async (donor_id, amount, payment_method, campaign_id, not
   return result.rows[0]
 }
 
-// ── Get Single Donation ──
 const getDonationById = async (id) => {
   const cacheKey = `donation:${id}`
   try {
@@ -258,38 +177,26 @@ const getDonationById = async (id) => {
 
   const result = await pool.query(
     `SELECT
-      don.id,
-      don.donor_id,
-      don.amount,
-      don.payment_method,
-      don.status,
-      don.donated_at,
-      don.razorpay_order_id,
-      don.razorpay_payment_id,
-      don.receipt_url,
-      don.notes,
-      don.campaign_id,
-      d.name                                              AS donor_name,
-      d.email                                             AS donor_email,
-      COALESCE(NULLIF(don.donor_phone, ''), d.phone)      AS donor_phone,
-      COALESCE(NULLIF(don.pan_number, ''), d.pan_number)  AS pan_number,
-      COALESCE(don.dob, d.date_of_birth)                  AS dob,
-      d.gender,
-      d.passport_number,
-      COALESCE(NULLIF(don.donor_type, ''), d.donor_type)           AS donor_type,
-      COALESCE(NULLIF(don.donor_category, ''), d.donor_category)   AS donor_category,
+      don.id, don.donor_id, don.amount, don.payment_method, don.status,
+      don.donated_at, don.razorpay_order_id, don.razorpay_payment_id,
+      don.receipt_url, don.notes, don.campaign_id,
+      d.name                                                             AS donor_name,
+      d.email                                                            AS donor_email,
+      COALESCE(NULLIF(don.donor_phone, ''), d.phone)                     AS donor_phone,
+      COALESCE(NULLIF(don.pan_number, ''), d.pan_number)                 AS pan_number,
+      COALESCE(don.dob, d.date_of_birth)                                 AS dob,
+      COALESCE(NULLIF(don.passport_number, ''), d.passport_number)       AS passport_number,
+      COALESCE(NULLIF(don.donor_type, ''), d.donor_type)                 AS donor_type,
+      COALESCE(NULLIF(don.donor_category, ''), d.donor_category)         AS donor_category,
       don.donation_type,
-      COALESCE(NULLIF(don.company_name, ''), d.company_name)       AS company_name,
-      COALESCE(NULLIF(don.gst_number, ''), d.gst_number)           AS gst_number,
-      COALESCE(NULLIF(don.address_line1, ''), d.address_line1)     AS address_line1,
-      COALESCE(NULLIF(don.city, ''), d.city)                       AS city,
-      COALESCE(NULLIF(don.state, ''), d.state)                     AS state,
-      COALESCE(NULLIF(don.country, ''), d.country)                 AS country,
-      COALESCE(NULLIF(don.pincode, ''), d.pincode)                 AS pincode,
-      d.is_company,
-      d.total_donated,
-      d.is_active,
-      d.created_at  AS donor_created_at
+      COALESCE(NULLIF(don.company_name, ''), d.company_name)             AS company_name,
+      COALESCE(NULLIF(don.gst_number, ''), d.gst_number)                 AS gst_number,
+      COALESCE(NULLIF(don.address_line1, ''), d.address_line1)           AS address_line1,
+      COALESCE(NULLIF(don.city, ''), d.city)                             AS city,
+      COALESCE(NULLIF(don.state, ''), d.state)                           AS state,
+      COALESCE(NULLIF(don.country, ''), d.country)                       AS country,
+      COALESCE(NULLIF(don.pincode, ''), d.pincode)                       AS pincode,
+      d.is_company, d.total_donated, d.is_active, d.created_at          AS donor_created_at
     FROM donations don
     LEFT JOIN donors d ON don.donor_id = d.id
     WHERE don.id = $1`,
@@ -297,7 +204,6 @@ const getDonationById = async (id) => {
   )
 
   const donation = result.rows[0] || null
-
   if (donation) {
     try {
       await redis.set(cacheKey, JSON.stringify(donation), { EX: CACHE_TTL })
@@ -305,13 +211,7 @@ const getDonationById = async (id) => {
       console.warn('Redis set error (non-fatal):', err.message)
     }
   }
-
   return donation
 }
 
-module.exports = {
-  getAllDonations,
-  getDonationsByDonor,
-  createDonation,
-  getDonationById
-}
+module.exports = { getAllDonations, getDonationsByDonor, createDonation, getDonationById }

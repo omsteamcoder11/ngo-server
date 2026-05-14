@@ -38,13 +38,13 @@ const addDonor = async (request, reply) => {
   }
 }
 
-// Update donor
+// Update donor — fixed: now includes donor_category
 const editDonor = async (request, reply) => {
-  const { name, email, phone, address_line1, donor_type } = request.body
+  const { name, email, phone, address_line1, donor_type, donor_category } = request.body
   try {
     const donor = await updateDonor(
       request.params.id,
-      name, email, phone, address_line1, donor_type
+      name, email, phone, address_line1, donor_type, donor_category
     )
     if (!donor) return reply.code(404).send({ message: 'Donor not found' })
     return reply.send({ message: 'Donor updated successfully', donor })

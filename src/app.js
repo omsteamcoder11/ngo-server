@@ -6,11 +6,7 @@ const redis = require('./config/redis')
 
 // plugins
 fastify.register(require('@fastify/cors'), {
-  origin: [
-    'http://localhost:5173',
-    'http://localhost:3000',
-    'http://192.168.86.2:3000',  // ✅ Add this line
-  ],
+  origin: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true
@@ -23,8 +19,17 @@ fastify.register(require('@fastify/jwt'), {
   sign: { expiresIn: '7d' }
 })
 fastify.register(require('@fastify/multipart'), {
-  limits: { fileSize: 5 * 1024 * 1024 } // 5MB max
+  limits: { fileSize: 5 * 1024 * 1024 }
 })
+fastify.addContentTypeParser('application/json', { parseAs: 'string' }, function (req, body, done) {
+  try {
+    done(null, JSON.parse(body))
+  } catch (err) {
+    err.statusCode = 400
+    done(err, undefined)
+  }
+})
+
 fastify.register(require('@fastify/static'), {
   root: path.join(__dirname, '../uploads'),
   prefix: '/uploads/'
@@ -40,7 +45,8 @@ fastify.register(require('./routes/programRoutes'))
 fastify.register(require('./routes/campaignRoutes'))
 fastify.register(require('./routes/reportRoutes'))
 fastify.register(require('./routes/paymentRoutes'))
-
+fastify.register(require('./routes/volunteerRoutes'))
+fastify.register(require('./routes/dashboardRoutes'))
 fastify.get('/', async (request, reply) => {
   return { message: 'NGO Server is running!' }
 })

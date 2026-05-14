@@ -9,15 +9,29 @@ const razorpay = new Razorpay({
 })
 
 const createOrder = async (request, reply) => {
-  const { donor_id, amount, donation_type, currency = 'INR', campaign_id, notes } = request.body
+  const {
+    donor_id, amount, donation_type, currency = 'INR', campaign_id, notes,
+    donor_phone, pan_number, passport_number, dob, donor_type, donor_category,
+    company_name, gst_number, address_line1, city, state, country, pincode
+  } = request.body
+
   try {
-    const donation = await createDonation(donor_id, amount, 'razorpay', campaign_id || null, notes || null)
+    const donation = await createDonation(
+      donor_id, amount, 'razorpay', campaign_id || null, notes || null,
+      {
+        donor_phone, pan_number, passport_number, dob, donor_type, donor_category,
+        company_name, gst_number, address_line1, city, state, country, pincode,
+        donation_type
+      }
+    )
+
     const order = await razorpay.orders.create({
       amount: Math.round(amount * 100),
       currency,
       receipt: `receipt_${donation.id}`,
       notes: { donation_id: donation.id, donor_id, donation_type }
     })
+
     await createPaymentTransaction({
       donation_id: donation.id,
       razorpay_order_id: order.id,
@@ -28,6 +42,7 @@ const createOrder = async (request, reply) => {
       status: 'pending',
       gateway_response: order
     })
+
     return reply.code(201).send({
       razorpay_order_id: order.id,
       donation_id: donation.id,
@@ -35,8 +50,9 @@ const createOrder = async (request, reply) => {
       currency: order.currency
     })
   } catch (err) {
-console.log('CREATE ORDER ERROR:', JSON.stringify(err))
-return reply.code(500).send({ message: 'Error creating order', error: err.message })  }
+    console.log('CREATE ORDER ERROR:', JSON.stringify(err))
+    return reply.code(500).send({ message: 'Error creating order', error: err.message })
+  }
 }
 
 const verifyPayment = async (request, reply) => {

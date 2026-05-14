@@ -8,7 +8,6 @@ const {
   deleteCampaign
 } = require('../models/campaignModel')
 
-// Get all campaigns
 const getCampaigns = async (request, reply) => {
   try {
     const campaigns = await getAllCampaigns()
@@ -18,7 +17,6 @@ const getCampaigns = async (request, reply) => {
   }
 }
 
-// Get single campaign
 const getCampaign = async (request, reply) => {
   try {
     const campaign = await getCampaignById(request.params.id)
@@ -29,7 +27,6 @@ const getCampaign = async (request, reply) => {
   }
 }
 
-// Get active campaigns
 const getActive = async (request, reply) => {
   try {
     const campaigns = await getActiveCampaigns()
@@ -39,22 +36,18 @@ const getActive = async (request, reply) => {
   }
 }
 
-// Create campaign
 const addCampaign = async (request, reply) => {
-  const { title, description, goal_amount, start_date, end_date } = request.body
   try {
-    const campaign = await createCampaign(title, description, goal_amount, start_date, end_date)
+    const campaign = await createCampaign(request.body)
     return reply.code(201).send({ message: 'Campaign created successfully', campaign })
   } catch (err) {
     return reply.code(500).send({ message: 'Error creating campaign', error: err.message })
   }
 }
 
-// Update campaign
 const editCampaign = async (request, reply) => {
-  const { title, description, goal_amount, start_date, end_date, is_active } = request.body
   try {
-    const campaign = await updateCampaign(request.params.id, title, description, goal_amount, start_date, end_date, is_active)
+    const campaign = await updateCampaign(request.params.id, request.body)
     if (!campaign) return reply.code(404).send({ message: 'Campaign not found' })
     return reply.send({ message: 'Campaign updated successfully', campaign })
   } catch (err) {
@@ -62,7 +55,6 @@ const editCampaign = async (request, reply) => {
   }
 }
 
-// Delete campaign
 const removeCampaign = async (request, reply) => {
   try {
     await deleteCampaign(request.params.id)

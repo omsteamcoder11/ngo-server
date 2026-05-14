@@ -51,14 +51,14 @@ const createDonor = async (data) => {
   return result.rows[0]
 }
 
-// Update donor
-const updateDonor = async (id, name, email, phone, address_line1, donor_type) => {
+// Update donor — fixed: now includes donor_category and all fields
+const updateDonor = async (id, name, email, phone, address_line1, donor_type, donor_category) => {
   const result = await pool.query(
     `UPDATE donors 
-     SET name=$1, email=$2, phone=$3, address_line1=$4, donor_type=$5 
-     WHERE id=$6 
+     SET name=$1, email=$2, phone=$3, address_line1=$4, donor_type=$5, donor_category=$6
+     WHERE id=$7 
      RETURNING *`,
-    [name, email, phone, address_line1, donor_type, id]
+    [name, email, phone, address_line1, donor_type, donor_category, id]
   )
   return result.rows[0]
 }
