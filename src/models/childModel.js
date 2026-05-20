@@ -91,6 +91,7 @@ const assignSponsor = async (child_id, sponsor_id) => {
 
 // Delete child
 const deleteChild = async (id) => {
+  await pool.query('UPDATE sponsors SET child_id = NULL WHERE child_id = $1', [id])
   await pool.query('DELETE FROM children WHERE id = $1', [id])
 }
 

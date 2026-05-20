@@ -6,8 +6,8 @@ const redis = require('./config/redis')
 
 // plugins
 fastify.register(require('@fastify/cors'), {
-  origin: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  origin: '*',
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true
 })
@@ -47,6 +47,10 @@ fastify.register(require('./routes/reportRoutes'))
 fastify.register(require('./routes/paymentRoutes'))
 fastify.register(require('./routes/volunteerRoutes'))
 fastify.register(require('./routes/dashboardRoutes'))
+fastify.register(require('./routes/mediaInquiryRoutes'))
+fastify.register(require('./routes/galleryRoutes'))
+fastify.register(require('./routes/eventRoutes'))
+fastify.register(require('./routes/registrationRoutes'))
 fastify.get('/', async (request, reply) => {
   return { message: 'NGO Server is running!' }
 })

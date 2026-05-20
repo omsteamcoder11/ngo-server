@@ -164,6 +164,7 @@ const removeChild = async (request, reply) => {
     await invalidateChildrenCache(request.params.id)
     return reply.send({ message: 'Child removed successfully' })
   } catch (err) {
+     console.error('DELETE ERROR:', err) 
     return reply.code(500).send({ message: 'Error removing child', error: err.message })
   }
 }

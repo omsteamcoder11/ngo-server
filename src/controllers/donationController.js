@@ -2,7 +2,8 @@ const {
   getAllDonations,
   getDonationsByDonor,
   createDonation,
-  getDonationById
+  getDonationById,
+  deleteDonationById
 } = require('../models/donationModel')
 
 // ── Get All Donations ──
@@ -63,4 +64,16 @@ const getDonation = async (request, reply) => {
   }
 }
 
-module.exports = { getDonations, getDonorDonations, addDonation, getDonation }
+// ── Delete Donation ──
+const deleteDonation = async (request, reply) => {
+  try {
+    const deleted = await deleteDonationById(request.params.id)
+    if (!deleted) return reply.code(404).send({ success: false, message: 'Donation not found' })
+    return reply.send({ success: true, message: 'Donation deleted successfully' })
+  } catch (err) {
+    request.log.error(err)
+    return reply.code(500).send({ success: false, message: 'Error deleting donation', error: err.message })
+  }
+}
+
+module.exports = { getDonations, getDonorDonations, addDonation, getDonation, deleteDonation }

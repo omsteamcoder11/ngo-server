@@ -1,10 +1,20 @@
 const pool = require('../config/db')
 
-const createVolunteer = async ({ first_name, last_name, email, phone, state, city, interests }) => {
+const createVolunteer = async ({
+  first_name, last_name, email, phone, state, city, interests,
+  dob, gender, area_of_interest, availability, occupation, prior_experience
+}) => {
   const result = await pool.query(
-    `INSERT INTO volunteers (first_name, last_name, email, phone, state, city, interests)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-    [first_name, last_name, email, phone, state, city, interests]
+    `INSERT INTO volunteers 
+      (first_name, last_name, email, phone, state, city, interests,
+       dob, gender, area_of_interest, availability, occupation, prior_experience)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+     RETURNING id`,
+    [
+      first_name, last_name, email, phone, state, city, interests,
+      dob || null, gender || null, area_of_interest || null,
+      availability || null, occupation || null, prior_experience || null
+    ]
   )
   return result.rows[0]
 }
@@ -30,4 +40,8 @@ const getVolunteers = async ({ search = '', page = 1, limit = 20 }) => {
   return { rows: data.rows, total: parseInt(count.rows[0].count) }
 }
 
-module.exports = { createVolunteer, getVolunteers }
+const deleteVolunteer = async (id) => {
+  await pool.query('DELETE FROM volunteers WHERE id = $1', [id])
+}
+
+module.exports = { createVolunteer, getVolunteers, deleteVolunteer }

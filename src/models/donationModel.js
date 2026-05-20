@@ -95,7 +95,14 @@ const getAllDonations = async (filters = {}) => {
 
   const response = {
     donations: dataResult.rows,
-    pagination: { total, page: pageNum, limit: limitNum, total_pages: Math.ceil(total / limitNum), has_next: pageNum < Math.ceil(total / limitNum), has_prev: pageNum > 1 },
+    pagination: {
+      total,
+      page: pageNum,
+      limit: limitNum,
+      total_pages: Math.ceil(total / limitNum),
+      has_next: pageNum < Math.ceil(total / limitNum),
+      has_prev: pageNum > 1
+    },
     stats: {
       total_donations: parseInt(stats.total_donations),
       completed:       parseInt(stats.completed),
@@ -118,7 +125,10 @@ const getAllDonations = async (filters = {}) => {
 }
 
 const getDonationsByDonor = async (donor_id) => {
-  const result = await pool.query('SELECT * FROM donations WHERE donor_id = $1 ORDER BY donated_at DESC', [donor_id])
+  const result = await pool.query(
+    'SELECT * FROM donations WHERE donor_id = $1 ORDER BY donated_at DESC',
+    [donor_id]
+  )
   return result.rows
 }
 
@@ -154,7 +164,10 @@ const createDonation = async (donor_id, amount, payment_method, campaign_id, not
     ]
   )
 
-  await pool.query('UPDATE donors SET total_donated = total_donated + $1 WHERE id = $2', [amount, donor_id])
+  await pool.query(
+    'UPDATE donors SET total_donated = total_donated + $1 WHERE id = $2',
+    [amount, donor_id]
+  )
 
   try {
     const keys = await redis.keys('donations:*')
@@ -214,4 +227,50 @@ const getDonationById = async (id) => {
   return donation
 }
 
-module.exports = { getAllDonations, getDonationsByDonor, createDonation, getDonationById }
+// ── Delete Donation ──
+const deleteDonationById = async (id) => {
+  const check = await pool.query(
+    'SELECT id, donor_id, amount FROM donations WHERE id = $1',
+    [parseInt(id)]
+  )
+  if (check.rows.length === 0) return null
+
+  const { donor_id, amount } = check.rows[0]
+
+  // Step 1 — delete payment_transactions first (foreign key fix)
+  await pool.query(
+    'DELETE FROM payment_transactions WHERE donation_id = $1',
+    [parseInt(id)]
+  )
+
+  // Step 2 — now safe to delete the donation
+  await pool.query(
+    'DELETE FROM donations WHERE id = $1',
+    [parseInt(id)]
+  )
+
+  // Step 3 — subtract from donor's total_donated
+  await pool.query(
+    'UPDATE donors SET total_donated = GREATEST(total_donated - $1, 0) WHERE id = $2',
+    [amount, donor_id]
+  )
+
+  // Step 4 — invalidate Redis cache
+  try {
+    const listKeys = await redis.keys('donations:*')
+    if (listKeys.length > 0) await redis.del(listKeys)
+    await redis.del(`donation:${id}`)
+  } catch (err) {
+    console.warn('Redis invalidation error (non-fatal):', err.message)
+  }
+
+  return check.rows[0]
+}
+
+module.exports = {
+  getAllDonations,
+  getDonationsByDonor,
+  createDonation,
+  getDonationById,
+  deleteDonationById
+}
