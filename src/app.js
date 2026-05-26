@@ -6,7 +6,7 @@ const redis = require('./config/redis')
 
 // plugins
 fastify.register(require('@fastify/cors'), {
-  origin: '*',
+  origin: true,        // ✅ allows all origins properly
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true
