@@ -10,14 +10,13 @@ const createPaymentTransaction = async (data) => {
     amount,
     currency,
     status,
-    gateway_response
   } = data
 
   const result = await pool.query(
     `INSERT INTO payment_transactions
     (donation_id, razorpay_order_id, razorpay_payment_id,
-     razorpay_signature, amount, currency, status, gateway_response)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+     razorpay_signature, amount, currency, status)
+    VALUES ($1,$2,$3,$4,$5,$6,$7)
     RETURNING *`,
     [
       donation_id,
@@ -27,7 +26,6 @@ const createPaymentTransaction = async (data) => {
       amount,
       currency,
       status,
-      JSON.stringify(gateway_response)
     ]
   )
   return result.rows[0]

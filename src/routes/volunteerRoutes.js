@@ -1,11 +1,10 @@
-const { submitVolunteer, listVolunteers, removeVolunteer } = require('../controllers/volunteerController')
-const authenticate = require('../middleware/authenticate')
+const { volunteerController } = require('../controllers/volunteerController');
 
-async function volunteerRoutes(fastify, options) {
-  fastify.post('/api/volunteers', submitVolunteer)
-  fastify.get('/api/volunteers', { preHandler: [authenticate] }, listVolunteers)
-  fastify.delete('/api/volunteers/:id', { preHandler: [authenticate] }, removeVolunteer)
-
+async function volunteerRoutes(fastify) {
+  fastify.post("/api/volunteers/register",    volunteerController.register);
+  fastify.get("/api/volunteers",              volunteerController.getAll);
+  fastify.get("/api/volunteers/:id",          volunteerController.getById);
+  fastify.patch("/api/volunteers/:id/status", volunteerController.updateStatus);
 }
 
-module.exports = volunteerRoutes
+module.exports = volunteerRoutes;

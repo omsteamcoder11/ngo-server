@@ -37,8 +37,8 @@ const login = async (request, reply) => {
       return reply.code(401).send({ message: 'Invalid email or password' })
     }
 
-    const isMatch = await bcrypt.compare(password, user.password)
-    console.log('PASSWORD MATCH:', isMatch)
+const isMatch = await bcrypt.compare(password, user.password_hash)   
+ console.log('PASSWORD MATCH:', isMatch)
 
     if (!isMatch) {
       return reply.code(401).send({ message: 'Invalid email or password' })

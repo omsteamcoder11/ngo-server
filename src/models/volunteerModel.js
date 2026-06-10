@@ -1,47 +1,61 @@
 const pool = require('../config/db')
 
-const createVolunteer = async ({
-  first_name, last_name, email, phone, state, city, interests,
-  dob, gender, area_of_interest, availability, occupation, prior_experience
-}) => {
-  const result = await pool.query(
-    `INSERT INTO volunteers 
-      (first_name, last_name, email, phone, state, city, interests,
-       dob, gender, area_of_interest, availability, occupation, prior_experience)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-     RETURNING id`,
-    [
-      first_name, last_name, email, phone, state, city, interests,
-      dob || null, gender || null, area_of_interest || null,
-      availability || null, occupation || null, prior_experience || null
-    ]
-  )
-  return result.rows[0]
-}
+const volunteerModel = {
 
-const getVolunteers = async ({ search = '', page = 1, limit = 20 }) => {
-  const offset = (page - 1) * limit
-  const s = `%${search}%`
-  const [data, count] = await Promise.all([
-    pool.query(
-      `SELECT * FROM volunteers
-       WHERE first_name ILIKE $1 OR last_name ILIKE $1
-          OR email ILIKE $1 OR phone ILIKE $1 OR city ILIKE $1
-       ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
-      [s, limit, offset]
-    ),
-    pool.query(
-      `SELECT COUNT(*) FROM volunteers
-       WHERE first_name ILIKE $1 OR last_name ILIKE $1
-          OR email ILIKE $1 OR phone ILIKE $1 OR city ILIKE $1`,
-      [s]
+  async create(data) {
+    const result = await pool.query(
+      `INSERT INTO volunteers (
+        name, email, phone, age, gender, city,
+        occupation, languages, area_of_interest,
+        availability, special_skills, message,
+        how_did_you_hear, status
+      ) VALUES (
+        $1,$2,$3,$4,$5,$6,
+        $7,$8,$9,
+        $10,$11,$12,
+        $13,'pending'
+      ) RETURNING *`,
+      [
+        data.name, data.email, data.phone, data.age,
+        data.gender, data.city, data.occupation ?? null,
+        data.languages ?? [], data.area_of_interest,
+        data.availability, data.special_skills ?? null,
+        data.message ?? null, data.how_did_you_hear ?? null,
+      ]
     )
-  ])
-  return { rows: data.rows, total: parseInt(count.rows[0].count) }
+    return result.rows[0]
+  },
+
+  async getAll() {
+    const result = await pool.query(
+      `SELECT * FROM volunteers ORDER BY created_at DESC`
+    )
+    return result.rows
+  },
+
+  async getById(id) {
+    const result = await pool.query(
+      `SELECT * FROM volunteers WHERE id = $1`,
+      [Number(id)]
+    )
+    return result.rows[0] || null
+  },
+
+  async updateStatus(id, status) {
+    const result = await pool.query(
+      `UPDATE volunteers SET status = $1 WHERE id = $2 RETURNING *`,
+      [status, Number(id)]
+    )
+    return result.rows[0] || null
+  },
+
+  async getByAreaOfInterest(area) {
+    const result = await pool.query(
+      `SELECT * FROM volunteers WHERE area_of_interest = $1 ORDER BY created_at DESC`,
+      [area]
+    )
+    return result.rows
+  },
 }
 
-const deleteVolunteer = async (id) => {
-  await pool.query('DELETE FROM volunteers WHERE id = $1', [id])
-}
-
-module.exports = { createVolunteer, getVolunteers, deleteVolunteer }
+module.exports = { volunteerModel }

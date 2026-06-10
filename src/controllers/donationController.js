@@ -3,23 +3,22 @@ const {
   getDonationsByDonor,
   createDonation,
   getDonationById,
-  deleteDonationById
+  deleteDonationById,
 } = require('../models/donationModel')
 
-// ── Get All Donations ──
 const getDonations = async (request, reply) => {
   try {
     const filters = {
-      search:        request.query.search        || '',
-      status:        request.query.status        || 'all',
-      method:        request.query.method        || 'all',
-      donor_type:    request.query.donor_type    || 'all',
-      category:      request.query.category      || 'all',
-      donation_type: request.query.donation_type || 'all',
-      date_from:     request.query.date_from     || '',
-      date_to:       request.query.date_to       || '',
-      page:          request.query.page          || 1,
-      limit:         request.query.limit         || 20
+      search:         request.query.search         || '',
+      status:         request.query.status         || 'all',
+      method:         request.query.method         || 'all',
+      category:       request.query.category       || 'all',
+      donation_type:  request.query.donation_type  || 'all',
+      donate_towards: request.query.donate_towards || 'all',
+      date_from:      request.query.date_from      || '',
+      date_to:        request.query.date_to        || '',
+      page:           request.query.page           || 1,
+      limit:          request.query.limit          || 20,
     }
     const data = await getAllDonations(filters)
     return reply.send({ success: true, ...data })
@@ -29,7 +28,6 @@ const getDonations = async (request, reply) => {
   }
 }
 
-// ── Get Donations By Donor ──
 const getDonorDonations = async (request, reply) => {
   try {
     const donations = await getDonationsByDonor(request.params.donor_id)
@@ -40,7 +38,6 @@ const getDonorDonations = async (request, reply) => {
   }
 }
 
-// ── Create Donation ──
 const addDonation = async (request, reply) => {
   const { donor_id, amount, payment_method, campaign_id, notes } = request.body
   try {
@@ -52,7 +49,6 @@ const addDonation = async (request, reply) => {
   }
 }
 
-// ── Get Single Donation ──
 const getDonation = async (request, reply) => {
   try {
     const donation = await getDonationById(request.params.id)
@@ -64,7 +60,6 @@ const getDonation = async (request, reply) => {
   }
 }
 
-// ── Delete Donation ──
 const deleteDonation = async (request, reply) => {
   try {
     const deleted = await deleteDonationById(request.params.id)

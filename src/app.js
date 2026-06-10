@@ -51,6 +51,7 @@ fastify.register(require('./routes/mediaInquiryRoutes'))
 fastify.register(require('./routes/galleryRoutes'))
 fastify.register(require('./routes/eventRoutes'))
 fastify.register(require('./routes/registrationRoutes'))
+fastify.register(require('./routes/supportRequestRoutes')) 
 fastify.get('/', async (request, reply) => {
   return { message: 'NGO Server is running!' }
 })
